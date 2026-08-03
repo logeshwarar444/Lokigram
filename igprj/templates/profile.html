@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}My profile | LokiGram{% endblock %}
+{% block content %}
+
+<section class="card me-card">
+    <div class="me-row">
+        <img class="avatar" src="{{ profile.profile_image.url }}" alt="Profile picture">
+        <div>
+            <h1>{{ profile.user.username }}</h1>
+            <span class="badge {% if profile.is_public %}badge-public{% else %}badge-private{% endif %}">
+                {% if profile.is_public %}Public{% else %}Private{% endif %}
+            </span>
+            <div class="stats">
+                <span><strong>{{ profile.posts.count }}</strong> posts</span>
+                <span><strong>{{ profile.reels.count }}</strong> reels</span>
+            </div>
+        </div>
+    </div>
+
+    <form method="POST" action="{% url 'toggle_profile' %}">
+        {% csrf_token %}
+        <button class="btn btn-secondary" type="submit">
+            {% if profile.is_public %}Switch to private{% else %}Switch to public{% endif %}
+        </button>
+    </form>
+
+    <hr>
+
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+        <label>Bio (short preview)</label>
+        <input type="text" name="bio" value="{{ profile.bio }}" placeholder="Write a short bio…">
+        <label>Update profile picture</label>
+        <input type="file" name="profile_image" accept="image/*">
+        <button class="btn" type="submit">Save changes</button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>My posts ({{ profile.posts.count }})</h2>
+    <div class="grid">
+        {% for post in profile.posts.all %}
+        <div class="tile">
+            <a href="{% url 'post_detail' post.id %}">
+                <img src="{{ post.image.url }}" alt="Post">
+            </a>
+            {% if post.caption %}<p class="cap">{{ post.caption }}</p>{% endif %}
+            <div style="padding:6px 8px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;">
+                <span style="font-size:0.75rem;color:var(--muted);">❤️ {{ post.like_count }}  💬 {{ post.comment_count }}</span>
+                <form method="POST" action="{% url 'delete_post' post.id %}" onsubmit="return confirm('Delete this post?')" style="margin:0;margin-left:auto">
+                    {% csrf_token %}
+                    <button type="submit" class="action-btn" style="color:#ef4444;border-color:#ef4444;padding:4px 8px;font-size:0.75rem;">🗑️</button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <p class="empty">No posts yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="card">
+    <h2>My reels ({{ profile.reels.count }})</h2>
+    <div class="grid">
+        {% for reel in profile.reels.all %}
+        <div class="tile">
+            <a href="{% url 'reel_detail' reel.id %}">
+                <video src="{{ reel.video.url }}" muted preload="metadata"></video>
+            </a>
+            {% if reel.caption %}<p class="cap">{{ reel.caption }}</p>{% endif %}
+            <div style="padding:6px 8px;border-top:1px solid var(--border);display:flex;gap:6px;align-items:center;">
+                <span style="font-size:0.75rem;color:var(--muted);">❤️ {{ reel.like_count }}  💬 {{ reel.comment_count }}</span>
+                <form method="POST" action="{% url 'delete_reel' reel.id %}" onsubmit="return confirm('Delete this reel?')" style="margin:0;margin-left:auto">
+                    {% csrf_token %}
+                    <button type="submit" class="action-btn" style="color:#ef4444;border-color:#ef4444;padding:4px 8px;font-size:0.75rem;">🗑️</button>
+                </form>
+            </div>
+        </div>
+        {% empty %}
+        <p class="empty">No reels yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+{% endblock %}

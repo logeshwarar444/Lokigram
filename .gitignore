@@ -1,0 +1,24 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Django database
+db.sqlite3
+*.sqlite3
+
+# Environments
+.venv/
+env/
+venv/
+ENV/
+
+# Media files
+media/
+/igprj/media/
+
+# IDEs and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

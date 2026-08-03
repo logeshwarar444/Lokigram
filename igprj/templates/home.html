@@ -1,0 +1,742 @@
+{% extends "base.html" %}
+{% block title %}Home | LokiGram{% endblock %}
+
+{% block content %}
+<div class="home-layout">
+  <!-- Left Panel -->
+  <aside class="left-panel">
+    <!-- Profile Card -->
+    <section class="card me-card">
+      <div class="me-row">
+        <img class="avatar" src="{{ request.user.profile.profile_image.url }}" alt="{{ request.user.username }}">
+        <div>
+          <h1 style="font-size: 1.1rem; font-weight: 700;">{{ request.user.username }}</h1>
+          <span class="badge {% if request.user.profile.is_public %}badge-public{% else %}badge-private{% endif %}">
+            {% if request.user.profile.is_public %}Public{% else %}Private{% endif %}
+          </span>
+          <div class="stats">
+            <span><strong>{{ followers_count }}</strong> followers</span>
+            <span><strong>{{ following_count }}</strong> following</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="me-actions">
+        <a class="btn btn-secondary" href="{% url 'profile' %}" style="font-size: 0.8rem; padding: 6px 12px;">
+          Edit profile
+        </a>
+        <form method="POST" action="{% url 'toggle_profile' %}" style="display: inline;">
+          {% csrf_token %}
+          <button class="btn btn-secondary" type="submit" style="font-size: 0.8rem; padding: 6px 12px;">
+            {% if request.user.profile.is_public %}Private{% else %}Public{% endif %}
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Create Section -->
+    <section class="card">
+      <h2>Create</h2>
+      <div class="two-col">
+        <form id="ajax-create-post-form" enctype="multipart/form-data">
+          {% csrf_token %}
+          <label for="post-image">New Post (Image)</label>
+          <input id="post-image" type="file" name="image" accept="image/*" required>
+          <input type="text" name="caption" placeholder="Caption (optional)">
+          <button class="btn" type="submit">Publish Post</button>
+        </form>
+
+        <form id="ajax-create-reel-form" enctype="multipart/form-data">
+          {% csrf_token %}
+          <label for="reel-video">New Reel (Video)</label>
+          <input id="reel-video" type="file" name="video" accept="video/*" required>
+          <input type="text" name="caption" placeholder="Caption (optional)">
+          <button class="btn" type="submit">Publish Reel</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Suggested Users -->
+    <section class="card">
+      <div class="suggestions-header">
+        <h2 style="margin: 0;">Suggested Users</h2>
+        <span style="font-size: 0.75rem; color: var(--muted);">Public Content</span>
+      </div>
+
+      <div class="suggestions-list">
+        {% for prof in profiles %}
+        {% if prof.id not in following_ids %}
+        <div class="user-suggestion-card" id="user-suggestion-{{ prof.user.username }}">
+          <a href="{% url 'user_profile' prof.user.username %}" class="user-suggestion-info">
+            <img class="avatar avatar-sm" src="{{ prof.profile_image.url }}" alt="{{ prof.user.username }}">
+            <div class="user-suggestion-names">
+              <span class="user-suggestion-username">{{ prof.user.username }}</span>
+              <span class="user-suggestion-fullname">
+                {% if prof.user.get_full_name %}
+                {{ prof.user.get_full_name }}
+                {% else %}
+                {{ prof.user.username }}
+                {% endif %}
+              </span>
+              {% if prof.bio %}
+              <span class="user-suggestion-bio">{{ prof.bio }}</span>
+              {% endif %}
+            </div>
+          </a>
+
+          <button class="btn btn-follow" data-username="{{ prof.user.username }}"
+            onclick="toggleFollowAjax('{{ prof.user.username }}', this)">
+            Follow
+          </button>
+        </div>
+        {% endif %}
+        {% empty %}
+        <p style="font-size: 0.82rem; color: var(--muted); text-align: center; padding: 10px 0;">
+          No suggestions available.
+        </p>
+        {% endfor %}
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right Panel -->
+  <main class="right-panel">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:16px;">
+      <h2 style="font-size:1.1rem; font-weight:700; color:var(--text); margin:0;">✦ Feed</h2>
+      <span id="live-indicator"
+        style="font-size:0.75rem; color:var(--success); font-weight:600; display:flex; align-items:center; gap:4px;">
+        <span style="width:6px; height:6px; background:var(--success); border-radius:50%; display:inline-block;"></span>
+        Real-Time Live
+      </span>
+    </div>
+
+    <div id="feed-stream">
+      {% for post in feed_posts %}
+      <article class="feed-card" id="feed-post-{{ post.id }}">
+        <header class="feed-card-header">
+          <a href="{% url 'user_profile' post.user.user.username %}" class="feed-user-meta">
+            <img class="avatar avatar-sm" src="{{ post.user.profile_image.url }}" alt="{{ post.user.user.username }}">
+            <div>
+              <span class="feed-username">{{ post.user.user.username }}</span>
+              <span class="feed-time">• {{ post.created|date:"M d, Y" }}</span>
+              <span class="tag-badge tag-post">📷 Post</span>
+            </div>
+          </a>
+
+          {% if post.user == request.user.profile %}
+          <button class="feed-action-btn" onclick="deleteFeedItem('post', {{ post.id }})" title="Delete post"
+            style="color:var(--error); font-size:1rem;">
+            🗑️
+          </button>
+          {% endif %}
+        </header>
+
+        <div class="feed-media-container"
+          onclick="openModal('post', {{ post.id }}, '{{ post.image.url|escapejs }}', '{{ post.user.user.username|escapejs }}', '{{ post.user.profile_image.url|escapejs }}', {% if post.id in my_liked_post_ids %}true{% else %}false{% endif %}, {{ post.post_likes.count }}, '{% url 'user_profile' post.user.user.username %}')">
+          <img class="feed-media" src="{{ post.image.url }}" alt="Post by {{ post.user.user.username }}" loading="lazy">
+        </div>
+
+        <div class="feed-action-bar">
+          <div class="action-group">
+            <button class="feed-action-btn like-btn {% if post.id in my_liked_post_ids %}liked{% endif %}"
+              data-type="post" data-id="{{ post.id }}" onclick="toggleLike('post', {{ post.id }}, this)">
+              <span class="heart-icon">{% if post.id in my_liked_post_ids %}❤️{% else %}🤍{% endif %}</span>
+            </button>
+            <button class="feed-action-btn"
+              onclick="openModal('post', {{ post.id }}, '{{ post.image.url|escapejs }}', '{{ post.user.user.username|escapejs }}', '{{ post.user.profile_image.url|escapejs }}', {% if post.id in my_liked_post_ids %}true{% else %}false{% endif %}, {{ post.post_likes.count }}, '{% url 'user_profile' post.user.user.username %}')">
+              💬
+            </button>
+            <button class="feed-action-btn" onclick="shareUrl('{% url 'post_detail' post.id %}')">
+              🔗
+            </button>
+          </div>
+          <button class="feed-action-btn" onclick="toggleSave(this)">🔖</button>
+        </div>
+
+        <div class="like-count-display">
+          <span class="like-count">{{ post.post_likes.count }}</span> likes
+        </div>
+
+        {% if post.caption %}
+        <div class="feed-caption-box">
+          <span class="feed-caption-user">{{ post.user.user.username }}</span>
+          {{ post.caption }}
+        </div>
+        {% endif %}
+
+        <button class="view-comments-btn"
+          onclick="openModal('post', {{ post.id }}, '{{ post.image.url|escapejs }}', '{{ post.user.user.username|escapejs }}', '{{ post.user.profile_image.url|escapejs }}', {% if post.id in my_liked_post_ids %}true{% else %}false{% endif %}, {{ post.post_likes.count }}, '{% url 'user_profile' post.user.user.username %}')">
+          View all {{ post.post_comments.count }} comments
+        </button>
+      </article>
+      {% endfor %}
+
+      {% for reel in feed_reels %}
+      <article class="feed-card" id="feed-reel-{{ reel.id }}">
+        <header class="feed-card-header">
+          <a href="{% url 'user_profile' reel.user.user.username %}" class="feed-user-meta">
+            <img class="avatar avatar-sm" src="{{ reel.user.profile_image.url }}" alt="{{ reel.user.user.username }}">
+            <div>
+              <span class="feed-username">{{ reel.user.user.username }}</span>
+              <span class="feed-time">• {{ reel.created|date:"M d, Y" }}</span>
+              <span class="tag-badge tag-reel">🎬 Reel</span>
+            </div>
+          </a>
+
+          {% if reel.user == request.user.profile %}
+          <button class="feed-action-btn" onclick="deleteFeedItem('reel', {{ reel.id }})" title="Delete reel"
+            style="color:var(--error); font-size:1rem;">
+            🗑️
+          </button>
+          {% endif %}
+        </header>
+
+        <div class="feed-media-container"
+          onclick="openModal('reel', {{ reel.id }}, '{{ reel.video.url|escapejs }}', '{{ reel.user.user.username|escapejs }}', '{{ reel.user.profile_image.url|escapejs }}', {% if reel.id in my_liked_reel_ids %}true{% else %}false{% endif %}, {{ reel.reel_likes.count }}, '{% url 'user_profile' reel.user.user.username %}')">
+          <video src="{{ reel.video.url }}" muted preload="metadata" class="feed-media"></video>
+          <div class="play-overlay-icon">▶</div>
+        </div>
+
+        <div class="feed-action-bar">
+          <div class="action-group">
+            <button class="feed-action-btn like-btn {% if reel.id in my_liked_reel_ids %}liked{% endif %}"
+              data-type="reel" data-id="{{ reel.id }}" onclick="toggleLike('reel', {{ reel.id }}, this)">
+              <span class="heart-icon">{% if reel.id in my_liked_reel_ids %}❤️{% else %}🤍{% endif %}</span>
+            </button>
+            <button class="feed-action-btn"
+              onclick="openModal('reel', {{ reel.id }}, '{{ reel.video.url|escapejs }}', '{{ reel.user.user.username|escapejs }}', '{{ reel.user.profile_image.url|escapejs }}', {% if reel.id in my_liked_reel_ids %}true{% else %}false{% endif %}, {{ reel.reel_likes.count }}, '{% url 'user_profile' reel.user.user.username %}')">
+              💬
+            </button>
+            <button class="feed-action-btn" onclick="shareUrl('{% url 'reel_detail' reel.id %}')">
+              🔗
+            </button>
+          </div>
+          <button class="feed-action-btn" onclick="toggleSave(this)">🔖</button>
+        </div>
+
+        <div class="like-count-display">
+          <span class="like-count">{{ reel.reel_likes.count }}</span> likes
+        </div>
+
+        {% if reel.caption %}
+        <div class="feed-caption-box">
+          <span class="feed-caption-user">{{ reel.user.user.username }}</span>
+          {{ reel.caption }}
+        </div>
+        {% endif %}
+
+        <button class="view-comments-btn"
+          onclick="openModal('reel', {{ reel.id }}, '{{ reel.video.url|escapejs }}', '{{ reel.user.user.username|escapejs }}', '{{ reel.user.profile_image.url|escapejs }}', {% if reel.id in my_liked_reel_ids %}true{% else %}false{% endif %}, {{ reel.reel_likes.count }}, '{% url 'user_profile' reel.user.user.username %}')">
+          View all {{ reel.reel_comments.count }} comments
+        </button>
+      </article>
+      {% endfor %}
+
+      {% if not feed_posts and not feed_reels %}
+      <div class="card empty-feed" style="text-align: center; padding: 30px; color: var(--muted);">
+        <p>🌟 Welcome! Follow users or publish a post to see your feed grow!</p>
+      </div>
+      {% endif %}
+    </div>
+
+    <div id="infinite-sentinel" style="height: 20px; margin-top: 20px;"></div>
+
+    <div id="loading-skeletons" style="display: none;">
+      <div class="skeleton-card">
+        <div class="skeleton-header">
+          <div class="skeleton-avatar"></div>
+          <div class="skeleton-text"></div>
+        </div>
+        <div class="skeleton-media"></div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- Modal -->
+<div id="viewer-modal" class="modal-overlay" onclick="closeModal(event)">
+  <div class="modal-box" onclick="event.stopPropagation()">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+
+    <div class="modal-media-side">
+      <div id="modal-media-container"
+        style="width:100%; height:100%; display:flex; align-items:center; justify-content:center;"></div>
+    </div>
+
+    <div class="modal-info-side">
+      <div class="modal-author" id="modal-author-row">
+        <img id="modal-avatar" class="avatar avatar-sm" src="" alt="">
+        <div>
+          <a id="modal-username-link" href="#" class="feed-username" style="text-decoration:none;"></a>
+          <span id="modal-type-badge" class="tag-badge"></span>
+        </div>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
+
+      <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+        <button id="modal-like-btn" class="feed-action-btn like-btn" onclick="toggleModalLike()">
+          <span class="heart-icon" id="modal-heart">🤍</span>
+          <span id="modal-like-count" style="font-size:0.85rem; font-weight:600;">0</span>
+        </button>
+        <button class="feed-action-btn" onclick="shareCurrentModal()">🔗</button>
+      </div>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:12px 0;">
+
+      <div class="modal-comments" id="modal-comments-list">
+        <p style="font-size:0.85rem; color:var(--muted);">Loading comments…</p>
+      </div>
+
+      <form class="modal-comment-form" id="modal-comment-form" onsubmit="submitComment(event)">
+        {% csrf_token %}
+        <input type="text" id="modal-comment-input" placeholder="Add a comment…" autocomplete="off">
+        <button type="submit" class="btn" style="padding: 6px 14px; font-size: 0.8rem;">Post</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<script>
+  function getCsrf() {
+    const el = document.querySelector('[name=csrfmiddlewaretoken]');
+    return el ? el.value : '';
+  }
+
+  function showToast(msg) {
+    const t = document.createElement('div');
+    t.className = 'toast';
+    t.textContent = msg;
+    document.body.appendChild(t);
+    setTimeout(() => t.classList.add('toast-show'), 10);
+    setTimeout(() => {
+      t.classList.remove('toast-show');
+      setTimeout(() => t.remove(), 300);
+    }, 2500);
+  }
+
+  async function toggleFollowAjax(username, btn) {
+    try {
+      const res = await fetch(`/follow/${username}/`, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCsrf(),
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      });
+      const data = await res.json();
+      if (data.ok) {
+        if (data.following) {
+          btn.textContent = 'Unfollow';
+          btn.classList.add('btn-secondary');
+          showToast(`Followed @${username}`);
+        } else {
+          btn.textContent = 'Follow';
+          btn.classList.remove('btn-secondary');
+          showToast(`Unfollowed @${username}`);
+        }
+      }
+    } catch (e) {
+      window.location.reload();
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const postForm = document.getElementById('ajax-create-post-form');
+    const reelForm = document.getElementById('ajax-create-reel-form');
+
+    if (postForm) {
+      postForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = postForm.querySelector('button');
+        btn.disabled = true;
+        btn.textContent = 'Publishing…';
+
+        const fd = new FormData(postForm);
+        try {
+          const res = await fetch('/create-post/', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+          });
+          const data = await res.json();
+          if (data.ok) {
+            postForm.reset();
+            renderAndPrependFeedItem(data.post);
+            showToast('Post published live! 📷');
+          }
+        } catch (err) {
+          postForm.submit();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Publish Post';
+        }
+      });
+    }
+
+    if (reelForm) {
+      reelForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = reelForm.querySelector('button');
+        btn.disabled = true;
+        btn.textContent = 'Publishing…';
+
+        const fd = new FormData(reelForm);
+        try {
+          const res = await fetch('/create-reel/', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+          });
+          const data = await res.json();
+          if (data.ok) {
+            reelForm.reset();
+            renderAndPrependFeedItem(data.reel);
+            showToast('Reel published live! 🎬');
+          }
+        } catch (err) {
+          reelForm.submit();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Publish Reel';
+        }
+      });
+    }
+
+    setupSSE();
+  });
+
+  function renderAndPrependFeedItem(item) {
+    const existing = document.getElementById(`feed-${item.type}-${item.id}`);
+    if (existing) return;
+
+    const card = document.createElement('article');
+    card.className = 'feed-card';
+    card.id = `feed-${item.type}-${item.id}`;
+
+    const isPost = item.type === 'post';
+    const tagHtml = isPost
+      ? `<span class="tag-badge tag-post">📷 Post</span>`
+      : `<span class="tag-badge tag-reel">🎬 Reel</span>`;
+
+    const mediaHtml = isPost
+      ? `<img class="feed-media" src="${item.media_url}" alt="Post" loading="lazy">`
+      : `<video src="${item.media_url}" muted preload="metadata" class="feed-media"></video><div class="play-overlay-icon">▶</div>`;
+
+    const deleteBtnHtml = item.is_owner
+      ? `<button class="feed-action-btn" onclick="deleteFeedItem('${item.type}', ${item.id})" title="Delete" style="color:var(--error); font-size:1rem;">🗑️</button>`
+      : '';
+
+    card.innerHTML = `
+      <header class="feed-card-header">
+        <a href="${item.profile_url}" class="feed-user-meta">
+          <img class="avatar avatar-sm" src="${item.avatar}" alt="${item.username}">
+          <div>
+            <span class="feed-username">${item.username}</span>
+            <span class="feed-time">• ${item.created}</span>
+            ${tagHtml}
+          </div>
+        </a>
+        ${deleteBtnHtml}
+      </header>
+
+      <div class="feed-media-container" onclick="openModal('${item.type}', ${item.id}, '${item.media_url}', '${item.username}', '${item.avatar}', ${item.liked}, ${item.like_count}, '${item.profile_url}')">
+        ${mediaHtml}
+      </div>
+
+      <div class="feed-action-bar">
+        <div class="action-group">
+          <button class="feed-action-btn like-btn ${item.liked ? 'liked' : ''}" data-type="${item.type}" data-id="${item.id}" onclick="toggleLike('${item.type}', ${item.id}, this)">
+            <span class="heart-icon">${item.liked ? '❤️' : '🤍'}</span>
+          </button>
+          <button class="feed-action-btn" onclick="openModal('${item.type}', ${item.id}, '${item.media_url}', '${item.username}', '${item.avatar}', ${item.liked}, ${item.like_count}, '${item.profile_url}')">
+            💬
+          </button>
+          <button class="feed-action-btn" onclick="shareUrl('/${item.type}/${item.id}/')">🔗</button>
+        </div>
+        <button class="feed-action-btn" onclick="toggleSave(this)">🔖</button>
+      </div>
+
+      <div class="like-count-display">
+        <span class="like-count">${item.like_count}</span> likes
+      </div>
+
+      ${item.caption ? `<div class="feed-caption-box"><span class="feed-caption-user">${item.username}</span> ${escHtml(item.caption)}</div>` : ''}
+
+      <button class="view-comments-btn" onclick="openModal('${item.type}', ${item.id}, '${item.media_url}', '${item.username}', '${item.avatar}', ${item.liked}, ${item.like_count}, '${item.profile_url}')">
+        View comments
+      </button>
+    `;
+
+    const stream = document.getElementById('feed-stream');
+    stream.insertBefore(card, stream.firstChild);
+  }
+
+  async function toggleLike(type, id, btn) {
+    try {
+      const res = await fetch(`/${type}/${id}/like/`, {
+        method: 'POST',
+        headers: { 'X-CSRFToken': getCsrf() }
+      });
+      const data = await res.json();
+      updateLikeUI(type, id, data.liked, data.count);
+    } catch (e) { }
+  }
+
+  function updateLikeUI(type, id, liked, count) {
+    const card = document.getElementById(`feed-${type}-${id}`);
+    if (!card) return;
+
+    const btn = card.querySelector('.like-btn');
+    if (btn) {
+      btn.classList.toggle('liked', liked);
+      const icon = btn.querySelector('.heart-icon');
+      if (icon) icon.textContent = liked ? '❤️' : '🤍';
+    }
+
+    const countEl = card.querySelector('.like-count');
+    if (countEl) countEl.textContent = count;
+
+    if (currentModalType === type && currentModalId === id) {
+      document.getElementById('modal-heart').textContent = liked ? '❤️' : '🤍';
+      document.getElementById('modal-like-count').textContent = count;
+    }
+  }
+
+  function toggleSave(btn) {
+    btn.classList.toggle('saved');
+    btn.textContent = btn.classList.contains('saved') ? '🏷️' : '🔖';
+    showToast(btn.classList.contains('saved') ? 'Post saved' : 'Removed from saved');
+  }
+
+  async function deleteFeedItem(type, id) {
+    if (!confirm(`Delete this ${type}?`)) return;
+    try {
+      const res = await fetch(`/${type}/${id}/delete/`, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': getCsrf(),
+          'X-Requested-With': 'XMLHttpRequest'
+        }
+      });
+      const data = await res.json();
+      if (data.ok) {
+        removeFeedItemFromDOM(type, id);
+        showToast(`${type.charAt(0).toUpperCase() + type.slice(1)} deleted`);
+      }
+    } catch (e) {
+      window.location.reload();
+    }
+  }
+
+  function removeFeedItemFromDOM(type, id) {
+    const card = document.getElementById(`feed-${type}-${id}`);
+    if (card) {
+      card.style.transition = 'all 0.3s ease';
+      card.style.opacity = '0';
+      card.style.transform = 'translateY(-20px)';
+      setTimeout(() => card.remove(), 300);
+    }
+  }
+
+  function setupSSE() {
+    if (!window.EventSource) return;
+    const evtSource = new EventSource('/feed/events/');
+
+    evtSource.onmessage = (e) => {
+      try {
+        const msg = JSON.parse(e.data);
+        if (msg.type === 'new_post') renderAndPrependFeedItem(msg.data);
+        else if (msg.type === 'new_reel') renderAndPrependFeedItem(msg.data);
+        else if (msg.type === 'delete_post') removeFeedItemFromDOM('post', msg.data.post_id);
+        else if (msg.type === 'delete_reel') removeFeedItemFromDOM('reel', msg.data.reel_id);
+        else if (msg.type === 'like_post') updateLikeUI('post', msg.data.post_id, msg.data.liked, msg.data.count);
+        else if (msg.type === 'like_reel') updateLikeUI('reel', msg.data.reel_id, msg.data.liked, msg.data.count);
+        else if (msg.type === 'comment_post') updateCommentCount('post', msg.data.post_id, msg.data.comment_count);
+        else if (msg.type === 'comment_reel') updateCommentCount('reel', msg.data.reel_id, msg.data.comment_count);
+      } catch (err) { }
+    };
+  }
+
+  function updateCommentCount(type, id, count) {
+    const card = document.getElementById(`feed-${type}-${id}`);
+    if (!card) return;
+    const btn = card.querySelector('.view-comments-btn');
+    if (btn) btn.textContent = `View all ${count} comments`;
+  }
+
+  let currentPage = 1;
+  let isLoadingMore = false;
+  let hasMorePages = true;
+
+  const sentinel = document.getElementById('infinite-sentinel');
+  if (sentinel && window.IntersectionObserver) {
+    const observer = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting && !isLoadingMore && hasMorePages) {
+        loadMoreFeedPage();
+      }
+    }, { rootMargin: '200px' });
+    observer.observe(sentinel);
+  }
+
+  async function loadMoreFeedPage() {
+    isLoadingMore = true;
+    const skeletons = document.getElementById('loading-skeletons');
+    if (skeletons) skeletons.style.display = 'block';
+
+    try {
+      currentPage += 1;
+      const res = await fetch(`/api/feed/?page=${currentPage}`);
+      const data = await res.json();
+      if (data.ok) {
+        hasMorePages = data.has_next;
+        (data.posts || []).forEach(p => renderAndPrependFeedItem(p));
+        (data.reels || []).forEach(r => renderAndPrependFeedItem(r));
+      }
+    } catch (e) {
+      hasMorePages = false;
+    } finally {
+      isLoadingMore = false;
+      if (skeletons) skeletons.style.display = 'none';
+    }
+  }
+
+  let currentModalType = null;
+  let currentModalId = null;
+
+  async function openModal(type, id, mediaUrl, username, avatarUrl, liked, likeCount, profileUrl) {
+    currentModalType = type;
+    currentModalId = id;
+
+    document.getElementById('modal-avatar').src = avatarUrl;
+    document.getElementById('modal-username-link').textContent = '@' + username;
+    document.getElementById('modal-username-link').href = profileUrl;
+    document.getElementById('modal-type-badge').textContent = type === 'post' ? '📷 Post' : '🎬 Reel';
+    document.getElementById('modal-type-badge').className = 'tag-badge ' + (type === 'post' ? 'tag-post' : 'tag-reel');
+
+    const container = document.getElementById('modal-media-container');
+    container.innerHTML = '';
+
+    if (type === 'post') {
+      const img = document.createElement('img');
+      img.src = mediaUrl;
+      img.className = 'modal-img';
+      container.appendChild(img);
+    } else {
+      const vid = document.createElement('video');
+      vid.src = mediaUrl;
+      vid.controls = true;
+      vid.autoplay = true;
+      vid.className = 'modal-video';
+      container.appendChild(vid);
+    }
+
+    document.getElementById('modal-heart').textContent = liked ? '❤️' : '🤍';
+    document.getElementById('modal-like-count').textContent = likeCount;
+
+    await loadModalComments(type, id);
+
+    document.getElementById('viewer-modal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeModal(e) {
+    if (e && e.target !== document.getElementById('viewer-modal')) return;
+    document.getElementById('viewer-modal').classList.remove('open');
+    document.body.style.overflow = '';
+    const vid = document.querySelector('#modal-media-container video');
+    if (vid) {
+      vid.pause();
+      vid.src = '';
+    }
+  }
+
+  async function toggleModalLike() {
+    if (!currentModalType || !currentModalId) return;
+    await toggleLike(currentModalType, currentModalId, null);
+
+    const card = document.querySelector(`#feed-${currentModalType}-${currentModalId}`);
+    if (!card) return;
+
+    const likeBtn = card.querySelector('.like-btn');
+    const isLiked = likeBtn && likeBtn.classList.contains('liked');
+    document.getElementById('modal-heart').textContent = isLiked ? '❤️' : '🤍';
+
+    const countEl = card.querySelector('.like-count');
+    if (countEl) {
+      document.getElementById('modal-like-count').textContent = countEl.textContent;
+    }
+  }
+
+  async function loadModalComments(type, id) {
+    const list = document.getElementById('modal-comments-list');
+    list.innerHTML = '<p style="font-size:0.85rem; color:var(--muted);">Loading…</p>';
+
+    try {
+      const res = await fetch(`/${type}/${id}/comments/`);
+      const data = await res.json();
+      list.innerHTML = '';
+
+      if (!data.comments || !data.comments.length) {
+        list.innerHTML = '<p style="font-size:0.85rem; color:var(--muted);">No comments yet.</p>';
+        return;
+      }
+
+      data.comments.forEach(c => {
+        const div = document.createElement('div');
+        div.style.marginBottom = '10px';
+        div.innerHTML = `<span style="font-weight:600; font-size:0.82rem;">${escHtml(c.username)}</span> <span style="font-size:0.85rem;">${escHtml(c.text)}</span>`;
+        list.appendChild(div);
+      });
+    } catch (e) {
+      list.innerHTML = '<p style="font-size:0.85rem; color:var(--muted);">Could not load comments.</p>';
+    }
+  }
+
+  async function submitComment(e) {
+    e.preventDefault();
+    const input = document.getElementById('modal-comment-input');
+    const text = input.value.trim();
+    if (!text || !currentModalType || !currentModalId) return;
+
+    const fd = new FormData();
+    fd.append('text', text);
+    fd.append('csrfmiddlewaretoken', getCsrf());
+
+    try {
+      const res = await fetch(`/${currentModalType}/${currentModalId}/comment/`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await res.json();
+      if (data.ok) {
+        input.value = '';
+        const list = document.getElementById('modal-comments-list');
+        const div = document.createElement('div');
+        div.style.marginBottom = '10px';
+        div.innerHTML = `<span style="font-weight:600; font-size:0.82rem;">${escHtml(data.username)}</span> <span style="font-size:0.85rem;">${escHtml(data.text)}</span>`;
+        list.appendChild(div);
+      }
+    } catch (err) { }
+  }
+
+  function shareUrl(path) {
+    const fullUrl = window.location.origin + path;
+    navigator.clipboard.writeText(fullUrl).then(() => showToast('Link copied! 🔗'));
+  }
+
+  function shareCurrentModal() {
+    if (currentModalType && currentModalId) {
+      shareUrl(`/${currentModalType}/${currentModalId}/`);
+    }
+  }
+
+  function escHtml(str) {
+    if (!str) return '';
+    return str.replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+</script>
+{% endblock %}

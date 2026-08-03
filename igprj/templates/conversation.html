@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Chat with {{ other_profile.user.username }} | LokiGram{% endblock %}
+{% block content %}
+
+<section class="card chat-card">
+    <div class="chat-header">
+        <a href="{% url 'inbox' %}" class="back-link">← Back</a>
+        <img class="avatar-sm" src="{{ other_profile.profile_image.url }}" alt="{{ other_profile.user.username }}">
+        <a href="{% url 'user_profile' other_profile.user.username %}" class="chat-partner-name">
+            {{ other_profile.user.username }}
+        </a>
+    </div>
+
+    <div class="chat-body" id="chat-body">
+        {% for msg in msgs %}
+        <div class="bubble {% if msg.sender.user == request.user %}bubble-me{% else %}bubble-them{% endif %}">
+            <p>{{ msg.body }}</p>
+            <span class="bubble-time">{{ msg.created|date:"H:i" }}</span>
+        </div>
+        {% empty %}
+        <p class="empty" style="text-align:center;padding:2rem;">Say hi 👋 — be the first to message!</p>
+        {% endfor %}
+    </div>
+
+    <form method="post" class="chat-form" id="chat-form">
+        {% csrf_token %}
+        <input id="msg-input"
+               type="text"
+               name="body"
+               placeholder="Type a message…"
+               autocomplete="off"
+               required>
+        <button id="send-btn" type="submit" class="btn btn-message">Send</button>
+    </form>
+</section>
+
+<style>
+.chat-card { display: flex; flex-direction: column; height: calc(100vh - 140px); padding: 0; overflow: hidden; }
+.chat-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 18px;
+    border-bottom: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.03);
+}
+.back-link { color: inherit; text-decoration: none; opacity: 0.6; font-size: 0.9rem; margin-right: 4px; }
+.back-link:hover { opacity: 1; }
+.chat-partner-name { font-weight: 700; text-decoration: none; color: inherit; }
+.chat-partner-name:hover { text-decoration: underline; }
+.avatar-sm { width: 38px; height: 38px; border-radius: 50%; object-fit: cover; }
+
+.chat-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 18px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.bubble {
+    max-width: 70%;
+    padding: 10px 14px;
+    border-radius: 18px;
+    line-height: 1.45;
+    position: relative;
+}
+.bubble p { margin: 0 0 2px; }
+.bubble-time { font-size: 0.68rem; opacity: 0.5; display: block; text-align: right; margin-top: 2px; }
+.bubble-me {
+    align-self: flex-end;
+    background: linear-gradient(135deg, #833ab4, #fd1d1d, #fcb045);
+    color: #fff;
+    border-bottom-right-radius: 4px;
+}
+.bubble-them {
+    align-self: flex-start;
+    background: rgba(255,255,255,0.1);
+    border-bottom-left-radius: 4px;
+}
+
+.chat-form {
+    display: flex;
+    gap: 10px;
+    padding: 12px 18px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+    background: rgba(255,255,255,0.03);
+}
+.chat-form input {
+    flex: 1;
+    padding: 10px 16px;
+    border-radius: 24px;
+    border: 1px solid rgba(255,255,255,0.2);
+    background: rgba(255,255,255,0.07);
+    color: inherit;
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.2s;
+}
+.chat-form input:focus { border-color: #833ab4; }
+.btn-message {
+    background: linear-gradient(135deg, #833ab4, #fd1d1d);
+    color: #fff;
+    border: none;
+    padding: 10px 22px;
+    border-radius: 24px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+    display: inline-block;
+    transition: opacity 0.2s, transform 0.15s;
+}
+.btn-message:hover { opacity: 0.88; transform: scale(1.03); }
+</style>
+
+<script>
+/* Auto-scroll to bottom on load */
+const chatBody = document.getElementById("chat-body");
+if (chatBody) chatBody.scrollTop = chatBody.scrollHeight;
+</script>
+
+{% endblock %}

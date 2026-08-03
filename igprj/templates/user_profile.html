@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}{{ profile.user.username }} | LokiGram{% endblock %}
+{% block content %}
+
+<section class="card me-card">
+    <div class="me-row">
+        <img class="avatar" src="{{ profile.profile_image.url }}" alt="{{ profile.user.username }}">
+        <div>
+            <h1>{{ profile.user.username }}</h1>
+            <span class="badge {% if profile.is_public %}badge-public{% else %}badge-private{% endif %}">
+                {% if profile.is_public %}Public{% else %}Private{% endif %}
+            </span>
+            <div class="stats">
+                <span><strong>{{ followers_count }}</strong> followers</span>
+                <span><strong>{{ following_count }}</strong> following</span>
+                <span><strong>{{ profile.posts.count }}</strong> posts</span>
+                <span><strong>{{ profile.reels.count }}</strong> reels</span>
+            </div>
+
+            {% if profile.user != request.user %}
+            <div class="profile-actions">
+                <form method="POST" action="{% url 'toggle_follow' profile.user.username %}" style="display:inline;margin:0">
+                    {% csrf_token %}
+                    {% if is_following %}
+                    <button class="btn btn-secondary" type="submit">✓ Following</button>
+                    {% else %}
+                    <button class="btn" type="submit">+ Follow</button>
+                    {% endif %}
+                </form>
+                <a id="msg-btn-{{ profile.user.username }}"
+                   href="{% url 'conversation' profile.user.username %}"
+                   class="btn btn-message">
+                    💬 Message
+                </a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</section>
+
+{% if private_account %}
+<section class="card locked">
+    <h2>This account is private</h2>
+    <p>Only the username and profile picture of <strong>{{ profile.user.username }}</strong> are visible to you.</p>
+    <a class="btn" href="{% url 'home' %}">Back to explore</a>
+</section>
+{% else %}
+
+<section class="card">
+    <h2>Posts</h2>
+    <div class="grid">
+        {% for post in profile.posts.all %}
+        <div class="tile">
+            <a href="{% url 'post_detail' post.id %}">
+                <img src="{{ post.image.url }}" alt="Post">
+            </a>
+            {% if post.caption %}<p class="cap">{{ post.caption }}</p>{% endif %}
+        </div>
+        {% empty %}
+        <p class="empty">No posts yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="card">
+    <h2>Reels</h2>
+    <div class="grid">
+        {% for reel in profile.reels.all %}
+        <div class="tile">
+            <a href="{% url 'reel_detail' reel.id %}">
+                <video src="{{ reel.video.url }}" muted preload="metadata"></video>
+            </a>
+        </div>
+        {% empty %}
+        <p class="empty">No reels yet.</p>
+        {% endfor %}
+    </div>
+</section>
+
+{% endif %}
+{% endblock %}

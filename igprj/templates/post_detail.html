@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Post by {{ post.user.user.username }} | LokiGram{% endblock %}
+{% block content %}
+<div class="detail-layout">
+  <div class="detail-media">
+    <img src="{{ post.image.url }}" alt="Post" class="detail-img">
+  </div>
+  <div class="detail-info">
+    <div class="modal-author">
+      <img class="avatar" src="{{ post.user.profile_image.url }}" alt="{{ post.user.user.username }}">
+      <div>
+        <a href="{% url 'user_profile' post.user.user.username %}" class="modal-username">@{{ post.user.user.username }}</a>
+        <span class="feed-type-tag tag-post">📷 Post</span>
+      </div>
+    </div>
+    {% if post.caption %}<p style="margin:14px 0;color:var(--text)">{{ post.caption }}</p>{% endif %}
+    <hr>
+    <div class="modal-action-row">
+      <button id="like-btn" class="action-btn like-btn {% if liked %}liked{% endif %}"
+              data-url="{% url 'toggle_post_like' post.id %}">
+        <span class="heart-icon">{% if liked %}❤️{% else %}🤍{% endif %}</span>
+        <span id="like-count">{{ like_count }}</span>
+      </button>
+      <button class="action-btn share-btn" onclick="copyLink()">🔗 Share</button>
+      <a href="{% url 'user_profile' post.user.user.username %}" class="btn btn-secondary" style="font-size:0.8rem;padding:7px 12px;">👤 View profile</a>
+    </div>
+    <hr>
+    <div class="modal-comments" id="comments-list">
+      {% for comment in comments %}
+      <div class="comment-item" id="comment-{{ comment.id }}">
+        <img class="avatar comment-avatar" src="{{ comment.user.profile_image.url }}" alt="{{ comment.user.user.username }}">
+        <div class="comment-body">
+          <span class="comment-user">{{ comment.user.user.username }}</span>
+          <span class="comment-text">{{ comment.text }}</span>
+          <div class="comment-meta">
+            <span class="comment-date">{{ comment.created|date:"M d, Y" }}</span>
+            <button class="reply-btn" onclick="showReplyBox({{ comment.id }}, this)">Reply</button>
+          </div>
+          <div class="sub-comments" id="subs-{{ comment.id }}">
+            {% for sub in comment.sub_comments.all %}
+            <div class="sub-comment-item">
+              <img class="avatar comment-avatar" src="{{ sub.user.profile_image.url }}" alt="{{ sub.user.user.username }}">
+              <div class="comment-body">
+                <span class="comment-user">{{ sub.user.user.username }}</span>
+                <span class="comment-text">{{ sub.text }}</span>
+                <span class="comment-date">{{ sub.created|date:"M d, Y" }}</span>
+              </div>
+            </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <p class="empty" id="no-comments">No comments yet. Be the first!</p>
+      {% endfor %}
+    </div>
+    <form class="modal-comment-form" onsubmit="submitComment(event)">
+      {% csrf_token %}
+      <input type="text" id="comment-input" placeholder="Add a comment…" autocomplete="off">
+      <button type="submit" class="btn" style="padding:8px 14px;">Post</button>
+    </form>
+  </div>
+</div>
+<script>
+function getCsrf() { return document.querySelector('[name=csrfmiddlewaretoken]').value; }
+function copyLink() {
+  navigator.clipboard.writeText(window.location.href).then(() => alert('Link copied!'));
+}
+document.getElementById('like-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('like-btn');
+  const res = await fetch(btn.dataset.url, {method:'POST', headers:{'X-CSRFToken': getCsrf()}});
+  const data = await res.json();
+  btn.classList.toggle('liked', data.liked);
+  btn.querySelector('.heart-icon').textContent = data.liked ? '❤️' : '🤍';
+  document.getElementById('like-count').textContent = data.count;
+});
+async function submitComment(e) {
+  e.preventDefault();
+  const input = document.getElementById('comment-input');
+  const text = input.value.trim(); if (!text) return;
+  const fd = new FormData(); fd.append('text', text); fd.append('csrfmiddlewaretoken', getCsrf());
+  const res = await fetch('{% url "add_post_comment" post.id %}', {method:'POST', body:fd});
+  const data = await res.json();
+  if (data.ok) {
+    input.value = '';
+    const nc = document.getElementById('no-comments'); if (nc) nc.remove();
+    const list = document.getElementById('comments-list');
+    const div = document.createElement('div'); div.className = 'comment-item'; div.id = 'comment-'+data.comment_id;
+    div.innerHTML = `<img class="avatar comment-avatar" src="${data.avatar}"><div class="comment-body"><span class="comment-user">${data.username}</span><span class="comment-text">${data.text}</span><div class="comment-meta"><span class="comment-date">${data.created}</span><button class="reply-btn" onclick="showReplyBox(${data.comment_id}, this)">Reply</button></div><div class="sub-comments" id="subs-${data.comment_id}"></div></div>`;
+    list.appendChild(div);
+  }
+}
+function showReplyBox(cid, btn) {
+  const ex = document.getElementById('rb-'+cid); if (ex) { ex.remove(); return; }
+  const b = document.createElement('div'); b.id='rb-'+cid; b.className='reply-box';
+  b.innerHTML=`<input type="text" placeholder="Write a reply…" id="ri-${cid}" autocomplete="off"><button class="btn" style="padding:6px 12px;font-size:0.8rem" onclick="submitReply(${cid})">Reply</button>`;
+  btn.closest('.comment-meta').after(b);
+}
+async function submitReply(cid) {
+  const input = document.getElementById('ri-'+cid); const text = input.value.trim(); if (!text) return;
+  const fd = new FormData(); fd.append('text',text); fd.append('csrfmiddlewaretoken', getCsrf());
+  const res = await fetch(`/post/comment/${cid}/reply/`, {method:'POST', body:fd});
+  const data = await res.json();
+  if (data.ok) {
+    input.value='';
+    const subs = document.getElementById('subs-'+cid);
+    const el = document.createElement('div'); el.className='sub-comment-item';
+    el.innerHTML=`<img class="avatar comment-avatar" src="${data.avatar}"><div class="comment-body"><span class="comment-user">${data.username}</span><span class="comment-text">${data.text}</span><span class="comment-date">${data.created}</span></div>`;
+    subs.appendChild(el); document.getElementById('rb-'+cid).remove();
+  }
+}
+</script>
+{% endblock %}

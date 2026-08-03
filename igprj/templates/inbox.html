@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Inbox | LokiGram{% endblock %}
+{% block content %}
+
+<section class="card">
+    <h1> Message
+        {% if unread_count %}
+        <span class="badge badge-public" style="font-size:0.75rem;margin-left:8px;">{{ unread_count }} unread</span>
+        {% endif %}
+    </h1>
+
+    {% if partners %}
+    <ul class="inbox-list">
+        {% for partner in partners %}
+        <li class="inbox-item">
+            <a href="{% url 'conversation' partner.user.username %}" class="inbox-link">
+                <img class="avatar-sm" src="{{ partner.profile_image.url }}" alt="{{ partner.user.username }}">
+                <span class="inbox-name">{{ partner.user.username }}</span>
+                <span class="inbox-arrow">→</span>
+            </a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No conversations yet. Visit someone's profile and hit <strong>💬 Message</strong>!</p>
+    {% endif %}
+</section>
+
+<style>
+    .inbox-list {
+        list-style: none;
+        padding: 0;
+        margin: 1rem 0;
+    }
+
+    .inbox-item {
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .inbox-link {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 8px;
+        text-decoration: none;
+        color: inherit;
+        border-radius: 8px;
+        transition: background 0.2s;
+    }
+
+    .inbox-link:hover {
+        background: rgba(255, 255, 255, 0.06);
+    }
+
+    .avatar-sm {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        object-fit: cover;
+    }
+
+    .inbox-name {
+        font-weight: 600;
+        flex: 1;
+    }
+
+    .inbox-arrow {
+        opacity: 0.4;
+    }
+</style>
+
+{% endblock %}
